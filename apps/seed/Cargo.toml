@@ -1,0 +1,25 @@
+[package]
+name = "gam-seed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "seed"
+path = "src/main.rs"
+
+[dependencies]
+# Runtime
+tokio = { workspace = true, features = ["full"] }
+
+# Database
+sqlx = { workspace = true }
+
+# Utils
+uuid = { workspace = true }
+chrono = { workspace = true }
+bcrypt = { workspace = true }
+serde = { workspace = true }
+
+# Error handling
+anyhow = { workspace = true }

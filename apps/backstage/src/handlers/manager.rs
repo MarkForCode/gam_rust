@@ -130,3 +130,70 @@ pub async fn delete(
 
     Ok(Json(serde_json::json!({ "success": true })))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_create_manager_dto_deserialization() {
+        let json = r#"{
+            "name": "new_admin",
+            "password": "pass123",
+            "role": "OPERATOR"
+        }"#;
+        let dto: CreateManagerDto = serde_json::from_str(json).unwrap();
+        assert_eq!(dto.name, "new_admin");
+        assert_eq!(dto.password, "pass123");
+        assert_eq!(dto.role, "OPERATOR");
+    }
+
+    #[test]
+    fn test_update_manager_dto_partial() {
+        let json = r#"{
+            "password": "newpass"
+        }"#;
+        let dto: UpdateManagerDto = serde_json::from_str(json).unwrap();
+        assert_eq!(dto.password, Some("newpass".to_string()));
+        assert_eq!(dto.status, None);
+    }
+
+    #[test]
+    fn test_update_manager_dto_with_status() {
+        let json = r#"{
+            "password": "newpass",
+            "status": "DISABLED"
+        }"#;
+        let dto: UpdateManagerDto = serde_json::from_str(json).unwrap();
+        assert_eq!(dto.password, Some("newpass".to_string()));
+        assert_eq!(dto.status, Some("DISABLED".to_string()));
+    }
+
+    #[test]
+    fn test_manager_item_serialization() {
+        let item = ManagerItem {
+            id: "uuid-123".to_string(),
+            name: "admin".to_string(),
+            role: "ROOT".to_string(),
+            status: "NORMAL".to_string(),
+            create_time: "2026-01-01T00:00:00Z".to_string(),
+        };
+        let json = serde_json::to_string(&item).unwrap();
+        assert!(json.contains("uuid-123"));
+        assert!(json.contains("createTime"));
+    }
+
+    #[test]
+    fn test_manager_item_fields() {
+        let item = ManagerItem {
+            id: "test-id".to_string(),
+            name: "testuser".to_string(),
+            role: "OPERATOR".to_string(),
+            status: "ACTIVE".to_string(),
+            create_time: "2026-04-11T12:00:00Z".to_string(),
+        };
+        assert_eq!(item.id, "test-id");
+        assert_eq!(item.name, "testuser");
+        assert_eq!(item.role, "OPERATOR");
+    }
+}

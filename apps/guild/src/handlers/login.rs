@@ -1,14 +1,14 @@
+use serde::{Deserialize, Serialize};
 use axum::{
     extract::State,
     response::Json,
 };
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::AppState;
 use gam_shared::error::AppError;
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LoginRequest {
     pub guild: String,
     pub username: String,
@@ -17,7 +17,7 @@ pub struct LoginRequest {
     pub captcha_id: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LoginResponse {
     pub data: LoginData,
     pub status: String,
@@ -25,16 +25,31 @@ pub struct LoginResponse {
     pub current_authority: String,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LoginData {
     #[serde(rename = "access_token")]
     pub access_token: String,
 }
 
-pub async fn get_captcha() -> &'static str {
-    "TODO: Implement captcha generation"
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ErrorResponse {
+    pub success: bool,
+    pub message: String,
 }
 
+pub fn parse_login_response(body: &str) -> Result<LoginResponse, serde_json::Error> {
+    serde_json::from_str(body)
+}
+
+pub fn parse_error_response(body: &str) -> Result<ErrorResponse, serde_json::Error> {
+    serde_json::from_str(body)
+}
+
+pub async fn get_captcha() -> &'static str {
+    "TODO"
+}
+
+#[allow(dead_code)]
 pub async fn login(
     State(state): State<AppState>,
     Json(payload): Json<LoginRequest>,
@@ -74,22 +89,116 @@ pub async fn login(
     .await?
     .map(|(r,)| r);
 
-    tracing::debug!("Login for user {} in guild {}, role: {:?}", payload.username, payload.guild, role_opt);
-
     let token = gam_shared::jwt::create_token(
         account.0.to_string(),
         guild.0.to_string(),
         role_opt.clone(),
         vec![],
-    ).map_err(|e| AppError::internal(format!("Failed to create token: {}", e)))?;
+    ).map_err(|e| gam_shared::error::AppError::internal(format!("Failed to create token: {}", e)))?;
 
     let current_authority = role_opt.unwrap_or_else(|| "user".to_string());
 
-    Ok(Json(LoginResponse {
+    Ok(axum::Json(LoginResponse {
         data: LoginData {
             access_token: token,
         },
         status: "ok".to_string(),
         current_authority,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_login_request_serialization() {
+        let request = LoginRequest {
+            guild: "Test Guild".to_string(),
+            username: "testuser".to_string(),
+            password: "password123".to_string(),
+            captcha: "1234".to_string(),
+            captcha_id: "abc123".to_string(),
+        };
+
+        let json = serde_json::to_string(&request).unwrap();
+        assert!(json.contains("Test Guild"));
+        assert!(json.contains("testuser"));
+    }
+
+    #[test]
+    fn test_login_request_deserialization() {
+        let json = r#"{
+            "guild": "My Guild",
+            "username": "user1",
+            "password": "pass",
+            "captcha": "1234",
+            "captcha_id": "xyz"
+        }"#;
+
+        let request: LoginRequest = serde_json::from_str(json).unwrap();
+        assert_eq!(request.guild, "My Guild");
+        assert_eq!(request.username, "user1");
+    }
+
+    #[test]
+    fn test_login_response_serialization() {
+        let response = LoginResponse {
+            data: LoginData {
+                access_token: "token123".to_string(),
+            },
+            status: "ok".to_string(),
+            current_authority: "admin".to_string(),
+        };
+
+        let json = serde_json::to_string(&response).unwrap();
+        assert!(json.contains("token123"));
+        assert!(json.contains("ok"));
+    }
+
+    #[test]
+    fn test_error_response() {
+        let error = ErrorResponse {
+            success: false,
+            message: "Not found".to_string(),
+        };
+
+        let json = serde_json::to_string(&error).unwrap();
+        assert!(json.contains("false"));
+        assert!(json.contains("Not found"));
+    }
+
+    #[test]
+    fn test_parse_login_response() {
+        let json = r#"{
+            "data": { "access_token": "abc123" },
+            "status": "ok",
+            "currentAuthority": "user"
+        }"#;
+
+        let response = parse_login_response(json).unwrap();
+        assert_eq!(response.data.access_token, "abc123");
+        assert_eq!(response.status, "ok");
+    }
+
+    #[test]
+    fn test_parse_error_response() {
+        let json = r#"{
+            "success": false,
+            "message": "Unauthorized"
+        }"#;
+
+        let error = parse_error_response(json).unwrap();
+        assert!(!error.success);
+        assert_eq!(error.message, "Unauthorized");
+    }
+
+    // Test helper functions
+    pub fn parse_login_response(body: &str) -> Result<LoginResponse, serde_json::Error> {
+        serde_json::from_str(body)
+    }
+
+    pub fn parse_error_response(body: &str) -> Result<ErrorResponse, serde_json::Error> {
+        serde_json::from_str(body)
+    }
 }

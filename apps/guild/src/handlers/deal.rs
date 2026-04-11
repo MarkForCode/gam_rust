@@ -344,3 +344,139 @@ pub async fn seller_confirm(
 
     Ok(Json(serde_json::json!({ "success": true, "message": "Transaction completed, profit shared" })))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_deal_apply_request_deserialization() {
+        let json = r#"{
+            "commodityId": "comm-123",
+            "bid": 150,
+            "quantity": 2
+        }"#;
+        
+        let request: DealApplyRequest = serde_json::from_str(json).unwrap();
+        assert_eq!(request.commodity_id, "comm-123");
+        assert_eq!(request.bid, 150);
+        assert_eq!(request.quantity, Some(2));
+    }
+
+    #[test]
+    fn test_deal_apply_request_with_defaults() {
+        let json = r#"{
+            "commodityId": "comm-456",
+            "bid": 100
+        }"#;
+        
+        let request: DealApplyRequest = serde_json::from_str(json).unwrap();
+        assert_eq!(request.commodity_id, "comm-456");
+        assert_eq!(request.quantity, None);
+    }
+
+    #[test]
+    fn test_approve_deal_request_deserialization() {
+        let json = r#"{
+            "commodityId": "comm-123",
+            "buyerId": "buyer-456",
+            "quantity": 3
+        }"#;
+        
+        let request: ApproveDealRequest = serde_json::from_str(json).unwrap();
+        assert_eq!(request.commodity_id, "comm-123");
+        assert_eq!(request.buyer_id, "buyer-456");
+    }
+
+    #[test]
+    fn test_confirm_deal_request_deserialization() {
+        let json = r#"{
+            "id": "deal-789",
+            "tax": 10
+        }"#;
+        
+        let request: ConfirmDealRequest = serde_json::from_str(json).unwrap();
+        assert_eq!(request.id, "deal-789");
+        assert_eq!(request.tax, Some(10));
+    }
+
+    #[test]
+    fn test_confirm_deal_request_without_tax() {
+        let json = r#"{
+            "id": "deal-111"
+        }"#;
+        
+        let request: ConfirmDealRequest = serde_json::from_str(json).unwrap();
+        assert_eq!(request.id, "deal-111");
+        assert_eq!(request.tax, None);
+    }
+
+    #[test]
+    fn test_query_deal_params_defaults() {
+        let params = QueryDealParams {
+            status: None,
+        };
+        
+        assert!(params.status.is_none());
+    }
+
+    #[test]
+    fn test_query_deal_params_with_status() {
+        let json = r#"{"status": "COMPLETED"}"#;
+        
+        let params: QueryDealParams = serde_json::from_str(json).unwrap();
+        assert_eq!(params.status, Some("COMPLETED".to_string()));
+    }
+
+    #[test]
+    fn test_deal_list_item_serialization() {
+        let item = DealListItem {
+            id: "deal-001".to_string(),
+            commodity_id: "comm-001".to_string(),
+            title: "Steel Sword".to_string(),
+            bid: 200,
+            quantity: 1,
+            status: "CONFIRMING".to_string(),
+            create_time: "2024-01-15T10:30:00Z".to_string(),
+            buyer: Some(BuyerInfo {
+                id: "buyer-123".to_string(),
+                username: "buyer1".to_string(),
+                nickname: "Buyer One".to_string(),
+            }),
+            seller: Some(SellerInfo {
+                id: "seller-456".to_string(),
+                username: "seller1".to_string(),
+                nickname: "Seller One".to_string(),
+            }),
+        };
+        
+        let json = serde_json::to_string(&item).unwrap();
+        assert!(json.contains("deal-001"));
+        assert!(json.contains("CONFIRMING"));
+        assert!(json.contains("buyer"));
+        assert!(json.contains("seller"));
+    }
+
+    #[test]
+    fn test_buyer_info_defaults() {
+        let buyer = BuyerInfo {
+            id: "id-123".to_string(),
+            username: "user".to_string(),
+            nickname: "Nick".to_string(),
+        };
+        
+        assert_eq!(buyer.id, "id-123");
+        assert_eq!(buyer.username, "user");
+    }
+
+    #[test]
+    fn test_seller_info_defaults() {
+        let seller = SellerInfo {
+            id: "id-456".to_string(),
+            username: "admin".to_string(),
+            nickname: "Admin".to_string(),
+        };
+        
+        assert_eq!(seller.id, "id-456");
+    }
+}

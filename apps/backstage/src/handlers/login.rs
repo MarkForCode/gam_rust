@@ -74,3 +74,46 @@ pub async fn login(
         status: "ok".to_string(),
     }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_login_request_deserialization() {
+        let json = r#"{
+            "username": "admin",
+            "password": "password123",
+            "captcha": "abc",
+            "captcha_id": "xyz"
+        }"#;
+        let request: LoginRequest = serde_json::from_str(json).unwrap();
+        assert_eq!(request.username, "admin");
+        assert_eq!(request.password, "password123");
+    }
+
+    #[test]
+    fn test_login_response_serialization() {
+        let response = LoginResponse {
+            data: LoginData { access_token: "token123".to_string() },
+            status: "ok".to_string(),
+        };
+        let json = serde_json::to_string(&response).unwrap();
+        assert!(json.contains("token123"));
+        assert!(json.contains("ok"));
+    }
+
+    #[test]
+    fn test_login_data_serialization() {
+        let data = LoginData { access_token: "jwt_token_here".to_string() };
+        let json = serde_json::to_string(&data).unwrap();
+        assert!(json.contains("access_token"));
+        assert!(json.contains("jwt_token_here"));
+    }
+
+    #[test]
+    fn test_get_captcha() {
+        let result = tokio::runtime::Runtime::new().unwrap().block_on(get_captcha());
+        assert!(result.contains("TODO"));
+    }
+}

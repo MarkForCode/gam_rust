@@ -9,7 +9,7 @@ use chrono::Utc;
 use crate::AppState;
 use gam_shared::{error::AppError, jwt::Claims};
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct PaymentItem {
     pub id: String,
     #[serde(rename = "type")]
@@ -19,6 +19,7 @@ pub struct PaymentItem {
     pub status: String,
     #[serde(rename = "createTime")]
     pub create_time: String,
+    #[serde(rename = "guildName")]
     pub guild_name: String,
 }
 
@@ -112,4 +113,58 @@ pub async fn reject(
     .await?;
 
     Ok(Json(serde_json::json!({ "success": true, "message": "Payment rejected" })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_payment_item_serialization() {
+        let item = PaymentItem {
+            id: "pay-123".to_string(),
+            r#type: "UPGRADE".to_string(),
+            guild_id: "guild-456".to_string(),
+            status: "PENDING".to_string(),
+            create_time: "2026-04-11T10:00:00Z".to_string(),
+            guild_name: "Test Guild".to_string(),
+        };
+        let json = serde_json::to_string(&item).unwrap();
+        assert!(json.contains("pay-123"));
+        assert!(json.contains("type"));
+        assert!(json.contains("guildId"));
+    }
+
+    #[test]
+    fn test_payment_item_fields() {
+        let item = PaymentItem {
+            id: "test-payment".to_string(),
+            r#type: "NEW".to_string(),
+            guild_id: "test-guild".to_string(),
+            status: "CONFIRM".to_string(),
+            create_time: "2026-01-01T00:00:00Z".to_string(),
+            guild_name: "My Guild".to_string(),
+        };
+        assert_eq!(item.r#type, "NEW");
+        assert_eq!(item.status, "CONFIRM");
+        assert_eq!(item.guild_name, "My Guild");
+    }
+
+    #[test]
+    fn test_payment_item_all_fields() {
+        let json = r#"{
+            "id": "abc123",
+            "type": "UPGRADE",
+            "guildId": "guild-xyz",
+            "status": "PENDING",
+            "createTime": "2026-04-11T12:00:00Z",
+            "guildName": "Awesome Guild"
+        }"#;
+        let item: PaymentItem = serde_json::from_str(json).unwrap();
+        assert_eq!(item.id, "abc123");
+        assert_eq!(item.r#type, "UPGRADE");
+        assert_eq!(item.guild_id, "guild-xyz");
+        assert_eq!(item.status, "PENDING");
+        assert_eq!(item.guild_name, "Awesome Guild");
+    }
 }

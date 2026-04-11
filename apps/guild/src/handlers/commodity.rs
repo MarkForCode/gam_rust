@@ -9,19 +9,20 @@ use chrono::{DateTime, Utc};
 use crate::AppState;
 use gam_shared::{error::AppError, jwt::Claims};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone, Serialize)]
 pub struct QueryParams {
     pub title: Option<String>,
     pub r#type: Option<String>,
     pub status: Option<String>,
     pub cursor: Option<String>,
     pub current: Option<i32>,
+    #[serde(rename = "pageSize")]
     pub page_size: Option<i32>,
     #[serde(rename = "publicLevel")]
     pub public_level: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone, Serialize)]
 pub struct CreateCommodityDto {
     pub title: String,
     pub r#type: String,
@@ -35,7 +36,7 @@ pub struct CreateCommodityDto {
     pub apportions: Option<Vec<String>>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone, Serialize)]
 pub struct UpdateCommodityDto {
     pub title: Option<String>,
     pub content: Option<String>,
@@ -96,6 +97,7 @@ pub struct CommodityDetail {
     #[serde(rename = "createTime")]
     pub create_time: String,
     pub creator: Creator,
+    #[serde(rename = "commodityAttach")]
     pub commodity_attach: Vec<Attach>,
     #[serde(rename = "commodityApportion")]
     pub commodity_apportion: Vec<ApportionMember>,
@@ -492,4 +494,182 @@ pub async fn manage_list(
     }).collect();
 
     Ok(Json(result))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_query_params_defaults() {
+        let params = QueryParams {
+            title: None,
+            r#type: None,
+            status: None,
+            cursor: None,
+            current: None,
+            page_size: None,
+            public_level: None,
+        };
+        
+        assert!(params.title.is_none());
+        assert!(params.status.is_none());
+        assert_eq!(params.page_size, None);
+    }
+
+    #[test]
+    fn test_query_params_with_values() {
+        let json = r#"{
+            "title": " sword",
+            "type": "WEAPON",
+            "status": "ACTIVE",
+            "pageSize": 20
+        }"#;
+        
+        let params: QueryParams = serde_json::from_str(json).unwrap();
+        assert_eq!(params.title, Some(" sword".to_string()));
+        assert_eq!(params.r#type, Some("WEAPON".to_string()));
+        assert_eq!(params.status, Some("ACTIVE".to_string()));
+        assert_eq!(params.page_size, Some(20));
+    }
+
+    #[test]
+    fn test_create_commodity_dto_serialization() {
+        let dto = CreateCommodityDto {
+            title: "Steel Sword".to_string(),
+            r#type: "WEAPON".to_string(),
+            content: "A sharp steel sword".to_string(),
+            basic_price: 100,
+            quantity: Some(5),
+            public_level: Some("GUILD".to_string()),
+            file: None,
+            apportions: None,
+        };
+        
+        let json = serde_json::to_string(&dto).unwrap();
+        assert!(json.contains("Steel Sword"));
+        assert!(json.contains("WEAPON"));
+        assert!(json.contains("100"));
+    }
+
+    #[test]
+    fn test_create_commodity_dto_deserialization() {
+        let json = r#"{
+            "title": "Magic Wand",
+            "type": "MAGIC",
+            "content": "Enchanted wand",
+            "basicPrice": 250,
+            "quantity": 3,
+            "publicLevel": "PUBLIC"
+        }"#;
+        
+        let dto: CreateCommodityDto = serde_json::from_str(json).unwrap();
+        assert_eq!(dto.title, "Magic Wand");
+        assert_eq!(dto.r#type, "MAGIC");
+        assert_eq!(dto.basic_price, 250);
+        assert_eq!(dto.quantity, Some(3));
+    }
+
+    #[test]
+    fn test_update_commodity_dto_partial_update() {
+        let json = r#"{
+            "title": "Updated Title",
+            "basicPrice": 150
+        }"#;
+        
+        let dto: UpdateCommodityDto = serde_json::from_str(json).unwrap();
+        assert_eq!(dto.title, Some("Updated Title".to_string()));
+        assert_eq!(dto.basic_price, Some(150));
+        assert!(dto.content.is_none());
+    }
+
+    #[test]
+    fn test_commodity_list_item_serialization() {
+        let item = CommodityListItem {
+            id: "uuid-123".to_string(),
+            title: "Shield".to_string(),
+            r#type: "ARMOR".to_string(),
+            content: "Bronze shield".to_string(),
+            basic_price: 75,
+            quantity: 10,
+            sell_quantity: 5,
+            status: "ACTIVE".to_string(),
+            create_time: "2024-01-01T00:00:00Z".to_string(),
+            creator: Some(Creator {
+                avatar: Some("avatar.png".to_string()),
+                nickname: "Admin".to_string(),
+                username: "admin".to_string(),
+            }),
+            commodity_attach: None,
+        };
+        
+        let json = serde_json::to_string(&item).unwrap();
+        assert!(json.contains("Shield"));
+        assert!(json.contains("basicPrice"));
+        assert!(json.contains("sellQuantity"));
+    }
+
+    #[test]
+    fn test_commodity_detail_serialization() {
+        let detail = CommodityDetail {
+            id: "uuid-456".to_string(),
+            title: "Potion".to_string(),
+            r#type: "CONSUMABLE".to_string(),
+            content: "Health potion".to_string(),
+            basic_price: 25,
+            quantity: 100,
+            sell_quantity: 50,
+            status: "ACTIVE".to_string(),
+            create_time: "2024-01-01T00:00:00Z".to_string(),
+            creator: Creator {
+                avatar: None,
+                nickname: "Seller".to_string(),
+                username: "seller".to_string(),
+            },
+            commodity_attach: vec![
+                Attach {
+                    object_id: "img1.png".to_string(),
+                    r#type: "IMAGE".to_string(),
+                },
+            ],
+            commodity_apportion: vec![
+                ApportionMember {
+                    account: ApportionAccount {
+                        id: "acc-1".to_string(),
+                        username: "user1".to_string(),
+                        nickname: "User One".to_string(),
+                    },
+                    proportion: 2,
+                },
+            ],
+        };
+        
+        let json = serde_json::to_string(&detail).unwrap();
+        assert!(json.contains("Potion"));
+        assert!(json.contains("commodityApportion"));
+        assert!(json.contains("commodityAttach"));
+    }
+
+    #[test]
+    fn test_creator_defaults() {
+        let creator = Creator {
+            avatar: None,
+            nickname: "TestUser".to_string(),
+            username: "testuser".to_string(),
+        };
+        
+        assert!(creator.avatar.is_none());
+        assert_eq!(creator.nickname, "TestUser");
+    }
+
+    #[test]
+    fn test_attach_struct() {
+        let attach = Attach {
+            object_id: "file123.jpg".to_string(),
+            r#type: "IMAGE".to_string(),
+        };
+        
+        assert_eq!(attach.object_id, "file123.jpg");
+        assert_eq!(attach.r#type, "IMAGE");
+    }
 }

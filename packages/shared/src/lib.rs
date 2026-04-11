@@ -1,5 +1,3 @@
-//! GAM Shared - Common types and utilities for GAM Rust servers
-
 pub mod config {
     use std::env;
     use std::sync::OnceLock;
@@ -172,5 +170,88 @@ pub mod jwt {
         )?;
 
         Ok(token_data.claims)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::env;
+    use crate::config::AppConfig;
+    use crate::jwt::{create_token, verify_token};
+
+    fn set_test_env() {
+        env::set_var("DATABASE_URL", "postgresql://test:test@localhost:5432/test");
+        env::set_var("JWT_SECRET", "test-secret-key");
+        env::set_var("JWT_EXPIRES_HOURS", "1");
+    }
+
+    #[test]
+    fn test_config_build() {
+        set_test_env();
+        let config = AppConfig::build();
+        assert!(config.database_url.contains("test"));
+        assert_eq!(config.jwt_secret, "test-secret-key");
+    }
+
+    #[test]
+    #[ignore] // Config is cached in static, requires restart to reset
+    fn test_config_defaults() {
+        // Note: This test is ignored because config uses OnceLock::get_or_init
+        // which caches the value. For proper testing, the process would need restart.
+        let config = AppConfig::build();
+        assert_eq!(config.jwt_secret, "default-secret-key");
+    }
+
+    #[test]
+    fn test_jwt_create_and_verify() {
+        set_test_env();
+        
+        let token = create_token(
+            "user-123".to_string(),
+            "guild-456".to_string(),
+            Some("admin".to_string()),
+            vec!["read".to_string()],
+        ).unwrap();
+
+        let claims = verify_token(&token).unwrap();
+        assert_eq!(claims.sub, "user-123");
+        assert_eq!(claims.guild_id, "guild-456");
+    }
+
+    #[test]
+    fn test_jwt_verify_invalid() {
+        set_test_env();
+        assert!(verify_token("invalid").is_err());
+    }
+
+    #[test]
+    fn test_error_not_found() {
+        let err = error::AppError::not_found("Not found");
+        assert!(matches!(err, error::AppError::NotFound(_)));
+    }
+
+    #[test]
+    fn test_error_unauthorized() {
+        let err = error::AppError::unauthorized("Unauthorized");
+        assert!(matches!(err, error::AppError::Unauthorized(_)));
+    }
+
+    #[test]
+    fn test_error_forbidden() {
+        let err = error::AppError::forbidden("Forbidden");
+        assert!(matches!(err, error::AppError::Forbidden(_)));
+    }
+
+    #[test]
+    fn test_error_bad_request() {
+        let err = error::AppError::bad_request("Bad request");
+        assert!(matches!(err, error::AppError::BadRequest(_)));
+    }
+
+    #[test]
+    fn test_error_internal() {
+        let err = error::AppError::internal("Internal");
+        assert!(matches!(err, error::AppError::Internal(_)));
     }
 }

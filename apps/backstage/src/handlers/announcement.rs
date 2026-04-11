@@ -18,7 +18,7 @@ pub struct CreateAnnouncementDto {
     pub expire_time: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct AnnouncementItem {
     pub id: String,
     pub title: String,
@@ -109,4 +109,92 @@ pub async fn delete(
         .await?;
 
     Ok(Json(serde_json::json!({ "success": true })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_create_announcement_dto_deserialization() {
+        let json = r#"{
+            "title": "Important Update",
+            "content": "System maintenance tomorrow",
+            "status": "DRAFT"
+        }"#;
+        let dto: CreateAnnouncementDto = serde_json::from_str(json).unwrap();
+        assert_eq!(dto.title, "Important Update");
+        assert_eq!(dto.content, "System maintenance tomorrow");
+        assert_eq!(dto.status, Some("DRAFT".to_string()));
+    }
+
+    #[test]
+    fn test_create_announcement_dto_defaults() {
+        let json = r#"{
+            "title": "Hello",
+            "content": "World"
+        }"#;
+        let dto: CreateAnnouncementDto = serde_json::from_str(json).unwrap();
+        assert_eq!(dto.title, "Hello");
+        assert_eq!(dto.content, "World");
+        assert_eq!(dto.status, None);
+        assert_eq!(dto.expire_time, None);
+    }
+
+    #[test]
+    fn test_create_announcement_dto_with_expire_time() {
+        let json = r#"{
+            "title": "Limited",
+            "content": "This expires",
+            "expireTime": "2026-12-31T23:59:59Z"
+        }"#;
+        let dto: CreateAnnouncementDto = serde_json::from_str(json).unwrap();
+        assert_eq!(dto.expire_time, Some("2026-12-31T23:59:59Z".to_string()));
+    }
+
+    #[test]
+    fn test_announcement_item_serialization() {
+        let item = AnnouncementItem {
+            id: "ann-123".to_string(),
+            title: "Test Announcement".to_string(),
+            content: "Test content".to_string(),
+            status: "CONFIRM".to_string(),
+            create_time: "2026-04-11T10:00:00Z".to_string(),
+            create_user: "admin".to_string(),
+        };
+        let json = serde_json::to_string(&item).unwrap();
+        assert!(json.contains("ann-123"));
+        assert!(json.contains("createTime"));
+        assert!(json.contains("createUser"));
+    }
+
+    #[test]
+    fn test_announcement_item_fields() {
+        let item = AnnouncementItem {
+            id: "test-id".to_string(),
+            title: "Notice".to_string(),
+            content: "Details here".to_string(),
+            status: "DRAFT".to_string(),
+            create_time: "2026-01-01T00:00:00Z".to_string(),
+            create_user: "root".to_string(),
+        };
+        assert_eq!(item.status, "DRAFT");
+        assert_eq!(item.create_user, "root");
+    }
+
+    #[test]
+    fn test_announcement_item_deserialization() {
+        let json = r#"{
+            "id": "xyz789",
+            "title": "New Post",
+            "content": "Hello world",
+            "status": "CONFIRM",
+            "createTime": "2026-04-11T12:00:00Z",
+            "createUser": "admin"
+        }"#;
+        let item: AnnouncementItem = serde_json::from_str(json).unwrap();
+        assert_eq!(item.id, "xyz789");
+        assert_eq!(item.title, "New Post");
+        assert_eq!(item.create_user, "admin");
+    }
 }

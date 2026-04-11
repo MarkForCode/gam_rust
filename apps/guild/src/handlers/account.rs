@@ -133,3 +133,95 @@ pub async fn set_role(
 
     Ok(Json(serde_json::json!({ "success": true })))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_query_params_defaults() {
+        let params = QueryParams {
+            current: None,
+            page_size: None,
+            nickname: None,
+            status: None,
+        };
+        
+        assert!(params.nickname.is_none());
+        assert_eq!(params.page_size, None);
+    }
+
+    #[test]
+    fn test_query_params_with_values() {
+        let json = r#"{
+            "current": 1,
+            "pageSize": 20,
+            "nickname": "admin",
+            "status": "NORMAL"
+        }"#;
+        
+        let params: QueryParams = serde_json::from_str(json).unwrap();
+        assert_eq!(params.current, Some(1));
+        assert_eq!(params.page_size, Some(20));
+        assert_eq!(params.nickname, Some("admin".to_string()));
+        assert_eq!(params.status, Some("NORMAL".to_string()));
+    }
+
+    #[test]
+    fn test_set_role_request_with_role() {
+        let json = r#"{
+            "customRoleId": "role-123"
+        }"#;
+        
+        let request: SetRoleRequest = serde_json::from_str(json).unwrap();
+        assert_eq!(request.custom_role_id, Some("role-123".to_string()));
+    }
+
+    #[test]
+    fn test_set_role_request_remove_role() {
+        let json = r#"{
+            "customRoleId": null
+        }"#;
+        
+        let request: SetRoleRequest = serde_json::from_str(json).unwrap();
+        assert_eq!(request.custom_role_id, None);
+    }
+
+    #[test]
+    fn test_account_item_serialization() {
+        let item = AccountItem {
+            id: "acc-001".to_string(),
+            username: "commander".to_string(),
+            nickname: "Commander Alpha".to_string(),
+            avatar: Some("avatar.png".to_string()),
+            email: "commander@example.com".to_string(),
+            status: "NORMAL".to_string(),
+            custom_role_id: Some("role-admin".to_string()),
+            create_time: "2024-01-01T00:00:00Z".to_string(),
+            active_time: Some("2024-01-10T12:00:00Z".to_string()),
+        };
+        
+        let json = serde_json::to_string(&item).unwrap();
+        assert!(json.contains("acc-001"));
+        assert!(json.contains("commander"));
+        assert!(json.contains("customRoleId"));
+    }
+
+    #[test]
+    fn test_account_item_without_role() {
+        let item = AccountItem {
+            id: "acc-002".to_string(),
+            username: "soldier".to_string(),
+            nickname: "Soldier One".to_string(),
+            avatar: None,
+            email: "soldier@example.com".to_string(),
+            status: "NORMAL".to_string(),
+            custom_role_id: None,
+            create_time: "2024-01-02T00:00:00Z".to_string(),
+            active_time: None,
+        };
+        
+        let json = serde_json::to_string(&item).unwrap();
+        assert!(json.contains("customRoleId\":null"));
+    }
+}

@@ -9,7 +9,7 @@ use chrono::Utc;
 use crate::AppState;
 use gam_shared::{error::AppError, jwt::Claims};
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct TrialItem {
     pub id: String,
     pub name: String,
@@ -146,4 +146,65 @@ pub async fn reject(
     .await?;
 
     Ok(Json(serde_json::json!({ "success": true, "message": "Trial rejected" })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_trial_item_serialization() {
+        let item = TrialItem {
+            id: "trial-123".to_string(),
+            name: "John Doe".to_string(),
+            email: "john@example.com".to_string(),
+            platform_id: "platform-1".to_string(),
+            channel_id: "channel-1".to_string(),
+            guild_name: "Test Guild".to_string(),
+            account_name: "john_doe".to_string(),
+            status: "PENDING".to_string(),
+            create_time: "2026-04-11T10:00:00Z".to_string(),
+        };
+        let json = serde_json::to_string(&item).unwrap();
+        assert!(json.contains("trial-123"));
+        assert!(json.contains("platformId"));
+        assert!(json.contains("channelId"));
+    }
+
+    #[test]
+    fn test_trial_item_fields() {
+        let item = TrialItem {
+            id: "test-trial".to_string(),
+            name: "Jane Doe".to_string(),
+            email: "jane@example.com".to_string(),
+            platform_id: "plat-1".to_string(),
+            channel_id: "chan-1".to_string(),
+            guild_name: "My Guild".to_string(),
+            account_name: "jane_doe".to_string(),
+            status: "CONFIRM".to_string(),
+            create_time: "2026-01-01T00:00:00Z".to_string(),
+        };
+        assert_eq!(item.status, "CONFIRM");
+        assert_eq!(item.guild_name, "My Guild");
+    }
+
+    #[test]
+    fn test_trial_item_deserialization() {
+        let json = r#"{
+            "id": "abc123",
+            "name": "Test User",
+            "email": "test@test.com",
+            "platformId": "plat-1",
+            "channelId": "chan-1",
+            "guildName": "Test Guild",
+            "accountName": "testuser",
+            "status": "PENDING",
+            "createTime": "2026-04-11T12:00:00Z"
+        }"#;
+        let item: TrialItem = serde_json::from_str(json).unwrap();
+        assert_eq!(item.id, "abc123");
+        assert_eq!(item.name, "Test User");
+        assert_eq!(item.email, "test@test.com");
+        assert_eq!(item.account_name, "testuser");
+    }
 }

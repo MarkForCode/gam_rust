@@ -264,3 +264,58 @@ pub async fn delete(
 
     Ok(Json(serde_json::json!({ "success": true })))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_create_role_dto_deserialization() {
+        let json = r#"{
+            "name": "Admin",
+            "description": "Administrator role",
+            "isDefault": false,
+            "permissions": ["read", "write", "delete"]
+        }"#;
+        
+        let dto: CreateRoleDto = serde_json::from_str(json).unwrap();
+        assert_eq!(dto.name, "Admin");
+        assert_eq!(dto.description, Some("Administrator role".to_string()));
+        assert_eq!(dto.is_default, Some(false));
+        assert_eq!(dto.permissions, Some(vec!["read".to_string(), "write".to_string(), "delete".to_string()]));
+    }
+
+    #[test]
+    fn test_create_role_dto_minimal() {
+        let json = r#"{"name": "Member"}"#;
+        
+        let dto: CreateRoleDto = serde_json::from_str(json).unwrap();
+        assert_eq!(dto.name, "Member");
+        assert!(dto.description.is_none());
+    }
+
+    #[test]
+    fn test_update_role_dto_partial() {
+        let json = r#"{"description": "Updated description"}"#;
+        
+        let dto: UpdateRoleDto = serde_json::from_str(json).unwrap();
+        assert_eq!(dto.description, Some("Updated description".to_string()));
+    }
+
+    #[test]
+    fn test_role_item_serialization() {
+        let item = RoleItem {
+            id: "role-001".to_string(),
+            name: "Moderator".to_string(),
+            description: Some("Moderator role".to_string()),
+            is_default: false,
+            create_time: "2024-01-01T00:00:00Z".to_string(),
+            created_by: "admin-123".to_string(),
+            permissions: vec!["read".to_string(), "write".to_string()],
+        };
+        
+        let json = serde_json::to_string(&item).unwrap();
+        assert!(json.contains("Moderator"));
+        assert!(json.contains("permissions"));
+    }
+}

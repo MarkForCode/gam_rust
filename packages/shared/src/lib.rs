@@ -1,0 +1,176 @@
+//! GAM Shared - Common types and utilities for GAM Rust servers
+
+pub mod config {
+    use std::env;
+    use std::sync::OnceLock;
+
+    static CONFIG: OnceLock<AppConfig> = OnceLock::new();
+
+    #[derive(Debug, Clone)]
+    pub struct AppConfig {
+        pub database_url: String,
+        pub jwt_secret: String,
+        pub jwt_expires_hours: i64,
+    }
+
+    impl AppConfig {
+        pub fn build() -> Self {
+            Self {
+                database_url: env::var("DATABASE_URL")
+                    .unwrap_or_else(|_| "postgresql://postgres:postgres@localhost:5432/gam_db".to_string()),
+                jwt_secret: env::var("JWT_SECRET")
+                    .unwrap_or_else(|_| "default-secret-key".to_string()),
+                jwt_expires_hours: env::var("JWT_EXPIRES_HOURS")
+                    .unwrap_or_else(|_| "24".to_string())
+                    .parse()
+                    .unwrap_or(24),
+            }
+        }
+    }
+
+    pub fn get_config() -> &'static AppConfig {
+        CONFIG.get_or_init(AppConfig::build)
+    }
+}
+
+pub mod db {
+    use sqlx::{postgres::PgPoolOptions, Pool, Postgres};
+    use std::sync::Arc;
+
+    pub type DbPool = Pool<Postgres>;
+    pub type DbPoolRef = Arc<DbPool>;
+
+    pub async fn create_pool(database_url: &str) -> Result<DbPool, sqlx::Error> {
+        PgPoolOptions::new()
+            .max_connections(5)
+            .acquire_timeout(std::time::Duration::from_secs(3))
+            .connect(database_url)
+            .await
+    }
+}
+
+pub mod error {
+    use axum::{
+        extract::Json,
+        http::StatusCode,
+        response::{IntoResponse, Response},
+    };
+    use serde_json::json;
+
+    pub type AppResult<T> = Result<T, AppError>;
+
+    #[derive(Debug)]
+    pub enum AppError {
+        Anyhow(anyhow::Error),
+        NotFound(String),
+        Unauthorized(String),
+        Forbidden(String),
+        BadRequest(String),
+        Internal(String),
+    }
+
+    impl AppError {
+        pub fn not_found(msg: impl Into<String>) -> Self {
+            AppError::NotFound(msg.into())
+        }
+        pub fn unauthorized(msg: impl Into<String>) -> Self {
+            AppError::Unauthorized(msg.into())
+        }
+        pub fn forbidden(msg: impl Into<String>) -> Self {
+            AppError::Forbidden(msg.into())
+        }
+        pub fn bad_request(msg: impl Into<String>) -> Self {
+            AppError::BadRequest(msg.into())
+        }
+        pub fn internal(msg: impl Into<String>) -> Self {
+            AppError::Internal(msg.into())
+        }
+    }
+
+    impl IntoResponse for AppError {
+        fn into_response(self) -> Response {
+            let (status, error_message) = match self {
+                AppError::Anyhow(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+                AppError::NotFound(msg) => (StatusCode::NOT_FOUND, msg),
+                AppError::Unauthorized(msg) => (StatusCode::UNAUTHORIZED, msg),
+                AppError::Forbidden(msg) => (StatusCode::FORBIDDEN, msg),
+                AppError::BadRequest(msg) => (StatusCode::BAD_REQUEST, msg),
+                AppError::Internal(msg) => (StatusCode::INTERNAL_SERVER_ERROR, msg),
+            };
+
+            let body = json!({
+                "success": false,
+                "message": error_message,
+            });
+
+            (status, Json(body)).into_response()
+        }
+    }
+
+    impl From<anyhow::Error> for AppError {
+        fn from(e: anyhow::Error) -> Self {
+            AppError::Anyhow(e)
+        }
+    }
+
+    impl From<sqlx::Error> for AppError {
+        fn from(e: sqlx::Error) -> Self {
+            AppError::Internal(e.to_string())
+        }
+    }
+}
+
+pub mod jwt {
+    use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation};
+    use serde::{Deserialize, Serialize};
+
+    use crate::config::AppConfig;
+
+    #[derive(Debug, Serialize, Deserialize, Clone)]
+    pub struct Claims {
+        pub sub: String,
+        pub guild_id: String,
+        pub role: Option<String>,
+        pub permissions: Vec<String>,
+        pub exp: i64,
+        pub iat: i64,
+    }
+
+    pub fn create_token(
+        sub: String,
+        guild_id: String,
+        role: Option<String>,
+        permissions: Vec<String>,
+    ) -> Result<String, jsonwebtoken::errors::Error> {
+        let config = crate::config::get_config();
+        let now = chrono::Utc::now();
+        let exp = config.jwt_expires_hours * 3600;
+
+        let claims = Claims {
+            sub,
+            guild_id,
+            role,
+            permissions,
+            exp: now.timestamp() + exp,
+            iat: now.timestamp(),
+        };
+
+        encode(
+            &Header::new(Algorithm::HS256),
+            &claims,
+            &EncodingKey::from_secret(config.jwt_secret.as_bytes()),
+        )
+    }
+
+    pub fn verify_token(token: &str) -> Result<Claims, jsonwebtoken::errors::Error> {
+        let config = crate::config::get_config();
+
+        let token_data = decode::<Claims>(
+            token,
+            &DecodingKey::from_secret(config.jwt_secret.as_bytes()),
+            &Validation::new(Algorithm::HS256),
+        )?;
+
+        Ok(token_data.claims)
+    }
+}

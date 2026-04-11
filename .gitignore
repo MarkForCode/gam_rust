@@ -1,0 +1,26 @@
+# Build
+/target/
+debug/
+release/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.local
+.env.*.local
+*.env
+
+# Logs
+*.log
+
+# Cache
+.cache/

@@ -1,0 +1,643 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-1.1.x", "debian-openssl-3.0.x", "linux-musl-openssl-3.0.x"]
+}
+
+generator prisma_rust {
+  provider = "prisma-client-rust"
+  output   = "../packages/shared/src/db"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model BackstageManager {
+  id            String        @id @default(uuid()) @db.Uuid
+  externalId    String        @unique @default(uuid()) @map("external_id") @db.Uuid
+  name          String
+  password      String
+  status        ManagerStatus @default(NORMAL)
+  role          ManagerRole
+  createTime    DateTime      @default(now()) @map("create_time")
+  lastLoginTime DateTime?      @map("last_login_time")
+
+  operation_log BackstageOperationLog[]
+  trial_confirm TrialApply[]            @relation(name: "confirm")
+  trial_reject  TrialApply[]            @relation(name: "reject")
+  @@unique([name])
+  @@map("backstage_manager")
+}
+
+enum ManagerStatus {
+  NORMAL
+  SUSPEND
+
+  @@map("manager_status")
+}
+
+enum ManagerRole {
+  ROOT
+  OPERATOR
+  CUSTOMER
+
+  @@map("manager_role")
+}
+
+model BackstageOperationLog {
+  id        String             @id @default(uuid()) @db.Uuid
+  managerId String             @map("user_id") @db.Uuid
+  operation BackstageOperation
+  target    String
+  time      DateTime           @default(now())
+  data      String
+
+  manager BackstageManager @relation(fields: [managerId], references: [id], onDelete: Cascade)
+  @@map("backstage_operation_log")
+}
+
+enum BackstageOperation {
+  LOGIN
+
+  @@map("backstage_operation")
+}
+
+model BackstageAnnouncement {
+  id      String             @id @default(uuid()) @db.Uuid
+  title   String
+  content String
+  status  AnnouncementStatus @default(CONFIRM)
+
+  createTime DateTime  @default(now()) @map("create_time")
+  createUser String    @map("create_user") @db.Uuid
+  expireTime DateTime? @map("expire_time")
+
+  attach BackstageAnnouncementAttach[]
+  @@map("backstage_announcement")
+}
+
+enum AnnouncementStatus {
+  PENDING
+  CONFIRM
+  REJECT
+  EXPIRE
+
+  @@map("announcement_status")
+}
+
+model BackstageAnnouncementAttach {
+  id         String     @id @default(uuid()) @db.Uuid
+  announceId String     @map("announce_id") @db.Uuid
+  type       AttachType
+  createTime DateTime   @default(now()) @map("create_time")
+  objectId   String @map("object_id")
+
+  announce BackstageAnnouncement @relation(fields: [announceId], references: [id], onDelete: Cascade)
+  @@map("backstage_announcement_attach")
+}
+
+enum AttachType {
+  IMAGE
+  FILE
+
+  @@map("attach_type")
+}
+
+model TrialApply {
+  id          String @id @default(uuid()) @db.Uuid
+  name        String
+  email       String
+  platformId  String @map("platform_id") @db.Uuid
+  channelId   String @map("channel_id") @db.Uuid
+  guildName   String @map("guild_name")
+  accountName String @map("account_name")
+  password    String
+
+  status      ApplyStatus @default(PENDING)
+  createTime  DateTime    @default(now()) @map("create_time")
+  confirmTime DateTime?   @map("confirm_time")
+  confirmUser String      @map("confirm_user") @db.Uuid
+  rejectTime  DateTime?   @map("reject_time")
+  rejectUser  String      @map("reject_user") @db.Uuid
+  rejectReason  String?   @map("reject_reason")
+
+  confirm BackstageManager @relation(name: "confirm", fields: [confirmUser], references: [id], onDelete: NoAction)
+  reject  BackstageManager @relation(name: "reject", fields: [rejectUser], references: [id], onDelete: NoAction)
+
+  platform Platform @relation(fields: [platformId], references: [id], onDelete: NoAction)
+  channel  Channel  @relation(fields: [channelId], references: [id], onDelete: NoAction)
+  @@map("trial_apply")
+}
+
+model PaymentApply {
+  id       String @id @default(uuid()) @db.Uuid
+  type  PaymentType
+  guild_id String @db.Uuid
+
+  status      ApplyStatus @default(PENDING)
+  createTime  DateTime    @default(now()) @map("create_time")
+  confirmTime DateTime?   @map("confirm_time")
+  confirmUser String      @map("confirm_user") @db.Uuid
+  rejectTime  DateTime?   @map("reject_time")
+  rejectUser  String      @map("reject_user") @db.Uuid
+  rejectReason  String?   @map("reject_reason")
+
+  guild Guild @relation(fields: [guild_id], references: [id], onDelete: NoAction)
+  @@map("payment_apply")
+}
+
+enum PaymentType {
+  EXTENSION_CONTRACT
+  EXTENSION_MEMBER
+}
+
+enum ApplyStatus {
+  PENDING
+  CONFIRM
+  PROCESSING
+  REJECT
+
+  @@map("apply_status")
+}
+
+enum DealStatus {
+  PENDING
+  CONFIRMING
+  COMPLETED
+  CANCELLED
+
+  @@map("deal_status")
+}
+
+model Platform {
+  id   String @id @default(uuid()) @db.Uuid
+  name String
+
+  channel     Channel[]
+  trial_apply TrialApply[]
+  commodity   Commodity[]
+  
+  Guild Guild[]
+  
+  @@unique([name])
+  @@map("platform")
+}
+
+model Channel {
+  id         String @id @default(uuid()) @db.Uuid
+  platformId String @map("platform_id") @db.Uuid
+  name       String
+
+  platform    Platform     @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  guild       Guild[]
+  trial_apply TrialApply[]
+  commodity   Commodity[]
+
+  @@unique([platformId, name])
+  @@map("channel")
+}
+
+model GuildApply {
+  id          String      @id @default(uuid()) @db.Uuid
+  channelId   String      @map("channel_id") @db.Uuid
+  platformId  String      @map("platform_id") @db.Uuid
+
+  name        String
+  status      ApplyStatus @default(PENDING)
+  type        GuildApplyType @default(GUILD_CREATE) @map("type")
+  inviteCode String?     @map("invite_code")
+  inviteeEmail String?   @map("invitee_email")
+  inviterId   String?    @map("inviter_id") @db.Uuid
+  createTime  DateTime    @default(now()) @map("create_time")
+
+  @@map("guild_apply")
+}
+
+enum GuildApplyType {
+  GUILD_CREATE
+  INVITE
+}
+
+model Guild {
+  id          String @id @default(uuid()) @db.Uuid
+  channelId  String @db.Uuid @map("channel_id")
+  platformId String @db.Uuid @map("platform_id")
+
+  name       String
+  status     GuildStatus @default(NORMAL)
+  tier       GuildTier   @default(TRIAL)
+  createTime DateTime    @default(now()) @map("create_time")
+  expireTime DateTime    @map("expire_time")
+
+  channel       Channel        @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  platform      Platform       @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  announcement  GuildAnnouncement[]
+  payment_apply PaymentApply[]
+  account       Account[]
+  guild_fund    GuildFund?
+  commodity     Commodity[]
+  operation_log         GuildOperationLog[]
+  guild_roles            GuildRole[]
+
+  @@unique([channelId, platformId, name])
+  @@map("guild")
+}
+
+model GuildRole {
+  id          String   @id @default(uuid()) @db.Uuid
+  guildId     String   @map("guild_id") @db.Uuid
+  name        String
+  description String?  @map("description")
+  isDefault   Boolean  @default(false) @map("is_default")
+  createTime  DateTime @default(now()) @map("create_time")
+  createdBy   String   @map("created_by") @db.Uuid
+
+  guild       Guild           @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  permissions RolePermission[]
+  members     Account[]      @relation("CustomRole")
+
+  @@unique([guildId, name])
+  @@map("guild_roles")
+}
+
+model RolePermission {
+  id         String   @id @default(uuid()) @db.Uuid
+  roleId     String   @map("role_id") @db.Uuid
+  permission String   @map("permission")
+
+  role GuildRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permission])
+  @@map("role_permission")
+}
+
+enum GuildStatus {
+  NORMAL
+  SUSPEND
+  EXPIRE
+
+  @@map("guild_status")
+}
+
+enum GuildTier {
+  TRIAL //member limit 1
+  NORMAL //member limit 10
+  PREMIUM //member limit 25
+  ENTERPRISE //member limit 50
+
+  @@map("guild_tier")
+}
+
+model GuildAnnouncement {
+  id      String             @id @default(uuid()) @db.Uuid
+  guildId    String          @map("guild_id") @db.Uuid
+  title   String
+  content String
+  status  AnnouncementStatus @default(CONFIRM)
+
+  createTime DateTime  @default(now()) @map("create_time")
+  createUser String    @map("create_user") @db.Uuid
+  expireTime DateTime? @map("expire_time")
+
+  guild                 Guild                 @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  attach GuildAnnouncementAttach[]
+
+  @@map("guild_announcement")
+}
+
+model GuildAnnouncementAttach {
+  id         String     @id @default(uuid()) @db.Uuid
+  announceId String     @map("announce_id") @db.Uuid
+  type       AttachType
+  createTime DateTime   @default(now()) @map("create_time")
+  objectId   String @map("object_id")
+
+  announce GuildAnnouncement @relation(fields: [announceId], references: [id], onDelete: Cascade)
+  @@map("guild_announcement_attach")
+}
+
+model GuildFund {
+  id         String   @id @default(uuid()) @db.Uuid
+  guildId    String   @unique @map("guild_id") @db.Uuid
+  amount     Int      @default(0)
+  modifyTime DateTime @map("modify_time")
+
+  guild    Guild          @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  fund_log GuildFundLog[]
+  @@map("guild_fund")
+}
+
+model GuildFundLog {
+  id        String             @id @default(uuid()) @db.Uuid
+  fundId    String             @map("fund_id") @db.Uuid
+  operation GuildFundOperation
+  target    String
+  time      DateTime           @default(now())
+  amount    Int
+
+  guild_fund GuildFund @relation(fields: [fundId], references: [id], onDelete: Cascade)
+  @@map("guild_fund_log")
+}
+
+enum GuildFundOperation {
+  WITHDRAW
+  DEPOSIT
+
+  @@map("guild_fund_operation")
+}
+
+model AccountTemp {
+  id         String        @id @default(uuid()) @db.Uuid
+  guildId    String        @map("guild_id") @db.Uuid
+  channelId  String        @map("channel_id") @db.Uuid
+  platformId String        @map("platform_id") @db.Uuid
+  email      String
+  createTime DateTime      @default(now()) @map("create_time")
+
+  @@map("account_temp")
+}
+
+model Account {
+  id         String        @id @default(uuid()) @db.Uuid
+  guildId    String        @map("guild_id") @db.Uuid
+  channelId  String        @map("channel_id") @db.Uuid
+  platformId String        @map("platform_id") @db.Uuid
+  username   String        
+  nickname   String
+  password   String
+  avatar     String?
+  signature  String?
+  email      String
+  phone      String?
+  status     AccountStatus @default(NORMAL)
+  customRoleId String?     @map("custom_role_id") @db.Uuid
+  createTime DateTime      @default(now()) @map("create_time")
+  activeTime DateTime?      @map("active_time")
+
+  guild                 Guild                 @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  customRole            GuildRole?            @relation("CustomRole", fields: [customRoleId], references: [id])
+  operation_log         GuildOperationLog[]
+  wallet                AccountWallet?
+  wallet_withdraw_apply WalletWithdrawApply[] @relation(name: "apply")
+
+  commodity_creator Commodity[] @relation(name: "creator")
+  commodity_editor  Commodity[] @relation(name: "editor")
+  commodity         Commodity[]
+
+  commodity_apportion_apply CommodityApportionMemberApply[]
+  commodity_apportion       CommodityApportionMember[]
+
+  commodity_deal_apply_buyer   CommodityDealApply[] @relation(name: "applicant")
+  commodity_deal_buyer         CommodityDeal[]       @relation(name: "buyer")
+
+  @@unique([guildId, username])
+  @@map("account")
+}
+
+enum AccountStatus {
+  PENDING
+  NORMAL
+  SUSPEND
+
+  @@map("account_status")
+}
+
+model GuildOperationLog {
+  id        String         @id @default(uuid()) @db.Uuid
+  guildId   String         @map("guild_id") @db.Uuid
+  accountId String         @map("account_id") @db.Uuid
+  operation GuildOperation
+  target    String
+  time      DateTime       @default(now())
+  data      String
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  guild Guild @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  @@map("guild_operation_log")
+}
+
+enum GuildOperation {
+  LOGIN
+
+  @@map("guild_operation")
+}
+
+model AccountWallet {
+  id         String   @id @default(uuid()) @db.Uuid
+  accountId  String   @unique @map("account_id") @db.Uuid
+  amount     Int      @default(0)
+  modifyTime DateTime @map("modify_time")
+
+  account    Account            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  wallet_log AccountWalletLog[]
+  @@map("account_wallet")
+}
+
+model WalletWithdrawApply {
+  id        String @id @default(uuid()) @db.Uuid
+  accountId String @unique @map("account_id") @db.Uuid
+  amount    Int
+
+  status      ApplyStatus @default(PENDING)
+  createTime  DateTime    @default(now()) @map("create_time")
+  confirmTime DateTime    @map("confirm_time")
+  confirmUser String      @map("confirm_user") @db.Uuid
+  rejectTime  DateTime    @map("reject_time")
+  rejectUser  String      @map("reject_user") @db.Uuid
+
+  apply Account @relation(name: "apply", fields: [accountId], references: [id], onDelete: NoAction)
+  // confrim account @relation(name: "confirm", fields: [confirmUser], references: [id], onDelete: NoAction)
+  // reject  account @relation(name: "reject", fields: [rejectUser], references: [id], onDelete: NoAction)
+  @@map("wallet_withdraw_apply")
+}
+
+model AccountWalletLog {
+  id        String                 @id @default(uuid()) @db.Uuid
+  walletId  String                 @map("wallet_id") @db.Uuid
+  operation AccountWalletOperation
+  target    String
+  time      DateTime               @default(now())
+  amount    Int
+
+  wallet AccountWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  @@map("account_wallet_log")
+}
+
+enum AccountWalletOperation {
+  WITHDRAW
+  DEPOSIT
+
+  @@map("account_wallet_operation")
+}
+
+enum CommodityPublicLevel {
+  GUILD
+  PUBLIC
+
+  @@map("commodity_public_level")
+}
+
+enum CommodityStatus {
+  ACTIVE
+  PENDING
+  SOLD_OUT
+  OFF_SHELF
+  DELETED
+
+  @@map("commodity_status")
+}
+
+model Commodity {
+  id         String @id @default(uuid()) @db.Uuid
+  guildId    String @map("guild_id") @db.Uuid
+  platformId String @map("platform_id") @db.Uuid
+  channelId  String @map("channel_id") @db.Uuid
+  title      String
+  content    String
+  basicPrice  Int    @map("basic_price") @default(0)
+  type     CommodityType @default(ITEM)
+  publicLevel CommodityPublicLevel @default(GUILD)
+  quantity   Int      @default(1) @map("quantity")
+  sellQuantity Int   @default(0) @map("sell_quantity")
+  status     CommodityStatus @default(ACTIVE) @map("status")
+
+  expireime DateTime @default(now()) @map("expire_time")
+  createTime DateTime  @default(now()) @map("create_time")
+  createUser String    @map("create_user") @db.Uuid
+  modifyTime DateTime? @map("modify_time")
+  modifyUser String?   @map("modify_user") @db.Uuid
+
+  platform Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+  channel  Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  guild    Guild    @relation(fields: [guildId], references: [id], onDelete: Cascade)
+  creator  Account  @relation(name: "creator", fields: [createUser], references: [id], onDelete: Cascade)
+  editor   Account? @relation(name: "editor", fields: [modifyUser], references: [id], onDelete: Cascade)
+
+  account   Account? @relation(fields: [accountId], references: [id])
+  accountId String?  @db.Uuid
+
+  commodity_attach          CommodityAttach[]
+  commodity_deal_apply      CommodityDealApply[]
+  commodity_deal            CommodityDeal[]
+  commodity_apportion_apply CommodityApportionMemberApply[]
+  commodity_apportion       CommodityApportionMember[]
+  commodity_apportion_setting       CommodityApportionSetting?
+  @@map("commodity")
+}
+
+enum CommodityType {
+  ITEM
+  WEAPON
+  ARMOR
+}
+
+model CommodityAttach {
+  id          String     @id @default(uuid()) @db.Uuid
+  commodityId String     @map("commodity_id") @db.Uuid
+  type        AttachType
+  createTime  DateTime   @default(now()) @map("create_time")
+  objectId   String @map("object_id")
+
+  commodity Commodity @relation(fields: [commodityId], references: [id], onDelete: Cascade)
+  @@map("commodity_attach")
+}
+
+model CommodityApportionMember {
+  commodityId String @map("commodity_id") @db.Uuid
+  accountId   String @map("account_id") @db.Uuid
+  proportion  Int   @default(1)
+
+  commodity Commodity @relation(fields: [commodityId], references: [id], onDelete: Cascade)
+  account   Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([commodityId, accountId])
+  @@map("commodity_apportion_member")
+}
+
+model CommodityApportionSetting {
+  id          String     @id @default(uuid()) @db.Uuid
+  commodityId String    @unique @map("commodity_id") @db.Uuid
+  editDeadline DateTime @map("edit_deadline")
+  applyDeadline DateTime @map("apply_deadline")
+
+  commodity Commodity @relation(fields: [commodityId], references: [id], onDelete: Cascade)
+
+  @@map("commodity_apportion_setting")
+}
+
+
+model CommodityApportionMemberApply {
+  id          String @id @default(uuid()) @db.Uuid
+  commodityId String @map("commodity_id") @db.Uuid
+  accountId   String @map("account_id") @db.Uuid
+
+  status      ApplyStatus @default(PENDING)
+  createTime  DateTime    @default(now()) @map("create_time")
+  confirmTime DateTime    @map("confirm_time")
+  confirmUser String      @map("confirm_user") @db.Uuid
+  rejectTime  DateTime    @map("reject_time")
+  rejectUser  String      @map("reject_user") @db.Uuid
+  rejectReason  String?   @map("reject_reason")
+
+  commodity_apportion_apply_attach CommodityApportionApplyAttach[]
+  commodity                        Commodity                       @relation(fields: [commodityId], references: [id], onDelete: Cascade)
+  account                          Account                         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  // confrim                          account                            @relation(name: "confirm", fields: [confirmUser], references: [id], onDelete: NoAction)
+  // reject                           account                            @relation(name: "reject", fields: [rejectUser], references: [id], onDelete: NoAction)
+  @@map("commodity_apportion_member_apply")
+}
+
+model CommodityApportionApplyAttach {
+  id               String     @id @default(uuid()) @db.Uuid
+  apportionApplyId String     @map("apportion_apply_id") @db.Uuid
+  type             AttachType
+  createTime       DateTime   @default(now()) @map("create_time")
+  objectId   String @map("object_id")
+
+  commodity_apportion_apply CommodityApportionMemberApply @relation(fields: [apportionApplyId], references: [id], onDelete: Cascade)
+  @@map("commodity_apportion_apply_attach")
+}
+
+model CommodityDealApply {
+  commodityId String @map("commodity_id") @db.Uuid
+  buyerId     String @map("buyer_id") @db.Uuid
+  bid         Int    @default(0)
+  quantity   Int    @default(1) @map("quantity")
+
+  status      ApplyStatus @default(PENDING)
+  createTime  DateTime    @default(now()) @map("create_time")
+  confirmTime DateTime?    @map("confirm_time")
+  confirmUser String?      @map("confirm_user") @db.Uuid
+
+  commodity Commodity @relation(fields: [commodityId], references: [id], onDelete: Cascade)
+  buyer     Account   @relation(name: "applicant", fields: [buyerId], references: [id], onDelete: NoAction)
+  // confirm   account   @relation(name: "confirm", fields: [confirmUser], references: [id], onDelete: NoAction)
+
+  @@id([commodityId, buyerId])
+  @@map("commodity_deal_apply")
+}
+
+model CommodityDeal {
+  id               String     @id @default(uuid()) @db.Uuid
+  commodityId       String   @map("commodity_id") @db.Uuid
+  buyerId           String   @map("buyer_id") @db.Uuid
+  bid               Int    @default(0)
+  quantity         Int      @default(1) @map("quantity")
+  status           DealStatus @default(PENDING) @map("status")
+  tax               Int?
+  createTime        DateTime @default(now()) @map("create_time")
+  buyerConfirmTime  DateTime? @map("buyer_confirm_time")
+  sellerConfirmTime DateTime? @map("seller_confirm_time")
+  sellerConfirmUser String?   @map("seller_confirm_user") @db.Uuid
+
+  commodity Commodity @relation(fields: [commodityId], references: [id], onDelete: Cascade)
+  buyer     Account   @relation(name: "buyer", fields: [buyerId], references: [id], onDelete: NoAction)
+  // confirm   account   @relation(name: "confirm", fields: [sellerConfirmUser], references: [id], onDelete: NoAction)
+
+  @@unique([commodityId, buyerId])
+  @@map("commodity_deal")
+}

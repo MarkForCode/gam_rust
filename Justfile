@@ -1,0 +1,64 @@
+# Justfile for gam_rust development
+
+# Default recipe
+default:
+    @just --list
+
+# Build all
+build:
+    cargo build --release
+
+# Build specific app
+build-guild:
+    cargo build --release -p gam-guild
+
+build-backstage:
+    cargo build --release -p gam-backstage
+
+# Check code
+check:
+    cargo check --all
+
+# Lint
+lint:
+    cargo clippy -- -D warnings
+
+# Format
+fmt:
+    cargo fmt
+
+# Run tests
+test:
+    cargo test --all
+
+# Run guild dev server
+dev-guild:
+    cargo run -p gam-guild
+
+# Run backstage dev server
+dev-backstage:
+    cargo run -p gam-backstage
+
+# Docker build
+docker-build:
+    docker compose build
+
+# Docker up
+docker-up:
+    docker compose up -d
+
+# Docker down
+docker-down:
+    docker compose down
+
+# Docker rebuild
+docker-rebuild:
+    docker compose up -d --build
+
+# Clean
+clean:
+    cargo clean
+
+# Run both servers
+dev:
+    cargo run -p gam-guild & cargo run -p gam-backstage

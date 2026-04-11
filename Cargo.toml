@@ -1,0 +1,70 @@
+[workspace]
+resolver = "2"
+members = [
+    "apps/backstage",
+    "apps/guild",
+    "packages/shared",
+]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+# Axum
+axum = "0.7"
+axum-extra = "0.9"
+
+# Tower
+tower = "0.4"
+tower-http = { version = "0.5", features = ["cors", "trace"] }
+
+# Tokio
+tokio = { version = "1", features = ["full"] }
+
+# Serde
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Validator
+validator = { version = "0.16", features = ["derive"] }
+
+# JSON Web Token
+jsonwebtoken = "9"
+
+# BCrypt
+bcrypt = "0.15"
+
+# Time
+chrono = { version = "0.4", features = ["serde"] }
+
+# UUID
+uuid = { version = "1", features = ["v4", "serde"] }
+
+# Tracing
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
+
+# Error handling
+anyhow = "1"
+thiserror = "1"
+
+# Config
+config = "0.14"
+
+# SQLx - async SQL toolkit
+sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "postgres", "chrono", "uuid"] }
+
+# Async
+async-trait = "0.1"
+
+[profile.dev]
+opt-level = 0
+debug = true
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1

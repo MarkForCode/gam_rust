@@ -45,10 +45,7 @@ services:
       retries: 5
 
   gam-guild:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: runtime
+    image: gam_guild:latest
     container_name: gam_guild
     ports:
       - "8834:8834"
@@ -73,10 +70,7 @@ services:
     restart: unless-stopped
 
   gam-backstage:
-    build:
-      context: .
-      dockerfile: Dockerfile.backstage
-      target: runtime
+    image: gam_backstage:latest
     container_name: gam_backstage
     ports:
       - "8833:8833"

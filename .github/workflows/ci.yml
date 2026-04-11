@@ -34,8 +34,8 @@ jobs:
       - name: Check lint
         run: cargo clippy -- -D warnings
 
-      - name: Run tests
-        run: cargo test --all
+      - name: Run lib tests
+        run: cargo test --lib
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/gam_db_test
 
@@ -45,7 +45,7 @@ jobs:
     needs: test
     strategy:
       matrix:
-        app: [gam-guild, gam-backstage]
+        app: [gam-guild, gam-backstage, gam-seed]
     steps:
       - name: Checkout
         uses: actions/checkout@v4

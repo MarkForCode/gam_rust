@@ -15,6 +15,9 @@ build-guild:
 build-backstage:
     cargo build --release -p gam-backstage
 
+build-seed:
+    cargo build --release -p gam-seed
+
 # Check code
 check:
     cargo check --all
@@ -27,9 +30,21 @@ lint:
 fmt:
     cargo fmt
 
-# Run tests
+# Run unit tests
 test:
-    cargo test --all
+    cargo test --lib
+
+# Run unit tests with output
+test-verbose:
+    cargo test --lib -- --nocapture
+
+# Run smoke tests (requires server running)
+test-smoke:
+    cargo test --test smoke_guild
+
+# Run seed
+seed:
+    cargo run -p gam-seed
 
 # Run guild dev server
 dev-guild:

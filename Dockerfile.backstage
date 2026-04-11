@@ -1,19 +1,4 @@
-FROM rust:1.85-bookworm AS builder
-
-WORKDIR /build
-
-RUN apt-get update && apt-get install -y \
-    libssl-dev \
-    pkg-config \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY Cargo.toml Cargo.lock ./
-COPY packages/ ./packages/
-COPY apps/backstage/ ./apps/backstage/
-COPY prisma/ ./prisma/
-
-RUN cargo build --release -p gam-backstage
-
+# Runtime stage only - use prebuilt binary
 FROM debian:bookworm-slim
 
 RUN apt-get update && apt-get install -y \
@@ -23,7 +8,7 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 
-COPY --from=builder /build/target/release/gam-backstage /app/
+COPY target/release/gam-backstage /app/
 
 ENV DATABASE_URL=postgresql://postgres:postgres@localhost:5432/gam_db
 ENV JWT_SECRET=dev-secret-key

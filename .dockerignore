@@ -5,7 +5,9 @@
 # Build artifacts
 target/
 debug/
-release/
+# release/ kept for prebuilt binaries
+!target/release/gam-guild
+!target/release/gam-backstage
 
 # IDE
 .idea/

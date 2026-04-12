@@ -50,3 +50,16 @@ thiserror = { workspace = true }
 
 # SQLx
 sqlx = { workspace = true }
+
+# Captcha
+captcha = { workspace = true }
+base64 = { workspace = true }
+rand = { workspace = true }
+png = { workspace = true }
+
+# OpenAPI / Swagger
+utoipa = { workspace = true }
+utoipa-swagger-ui = { workspace = true, default-features = false, features = ["axum"] }
+
+# Redis
+redis = { workspace = true, features = ["tokio-comp"] }

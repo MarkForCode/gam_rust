@@ -50,3 +50,9 @@ thiserror = { workspace = true }
 
 # SQLx
 sqlx = { workspace = true }
+
+# Captcha
+captcha = { workspace = true }
+base64 = { workspace = true }
+rand = { workspace = true }
+png = { workspace = true }

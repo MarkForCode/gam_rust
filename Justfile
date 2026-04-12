@@ -64,7 +64,7 @@ docker-up:
 
 # Docker down
 docker-down:
-    docker compose down
+    docker compose down --rmi local
 
 # Docker rebuild
 docker-rebuild:

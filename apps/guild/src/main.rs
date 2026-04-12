@@ -7,14 +7,32 @@ use std::sync::Arc;
 use gam_shared::db::DbPoolRef;
 use tower_http::cors::{Any, CorsLayer};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+use utoipa::OpenApi;
+use utoipa_swagger_ui::SwaggerUi;
+use redis::Client;
 
 mod handlers;
 mod services;
 mod middleware;
 
+use handlers::login::CaptchaStore;
+use handlers::login::{LoginRequest, LoginResponse};
+
+#[derive(OpenApi)]
+#[openapi(
+    components(
+        schemas(LoginRequest, LoginResponse)
+    ),
+    tags(
+        (name = "auth", description = "Authentication endpoints")
+    )
+)]
+pub struct ApiDoc;
+
 #[derive(Clone)]
 struct AppState {
     db: DbPoolRef,
+    captcha_store: Arc<CaptchaStore>,
 }
 
 #[tokio::main]
@@ -39,6 +57,13 @@ async fn main() {
     
     tracing::info!("Connected to database");
 
+    // Redis
+    let redis_host = std::env::var("REDIS_HOST").unwrap_or_else(|_| "localhost".to_string());
+    let redis_port = std::env::var("REDIS_PORT").unwrap_or_else(|_| "6379".to_string());
+    let redis_url = format!("redis://{}:{}", redis_host, redis_port);
+    let redis = redis::Client::open(redis_url.as_str()).expect("Failed to create redis client");
+    
+    tracing::info!("Connected to redis");
     tracing::info!("Starting GAM Guild API on http://0.0.0.0:8834");
 
     // CORS
@@ -48,12 +73,20 @@ async fn main() {
         .allow_headers(Any);
 
     // State
-    let state = AppState { db: db.clone() };
+    let captcha_store = Arc::new(handlers::login::CaptchaStore::new(redis));
+    let state = AppState { 
+        db: db.clone(),
+        captcha_store: captcha_store.clone(),
+    };
 
     // Routes - create Router with state type, then provide state
     // Public routes (no auth required)
     let public_routes = Router::<AppState>::new()
-        .route("/api/v1/guild/login", get(handlers::login::get_captcha))
+        .route("/api/v1/guild/login/platform", get(handlers::login::get_platform))
+        .route("/api/v1/guild/login/guild", get(handlers::login::get_guild))
+        .route("/api/v1/guild/login/captcha", get(handlers::login::get_captcha))
+        .route("/api/v1/guild/login/captcha/image", get(handlers::login::get_captcha_image))
+        .route("/api/v1/guild/login/captcha/code", get(handlers::login::get_captcha_code))
         .route("/api/v1/guild/login", post(handlers::login::login));
 
     // Protected routes (auth required) - all handlers require Extension<Claims>
@@ -95,7 +128,10 @@ async fn main() {
         .layer(cors)
         .with_state(state);
 
-    let addr = SocketAddr::from(([127, 0, 0, 1], 9000));
+    // Swagger UI
+    let app = app.merge(SwaggerUi::new("/swagger-ui").url("/api-docs/openapi.json", ApiDoc::openapi()));
+
+    let addr = SocketAddr::from(([0, 0, 0, 0], 8834));
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
     
     axum::serve(listener, app).await.unwrap();

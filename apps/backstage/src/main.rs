@@ -13,9 +13,12 @@ use serde::{Deserialize, Serialize};
 
 mod handlers;
 
+use handlers::login::CaptchaStore;
+
 #[derive(Clone)]
 struct AppState {
     db: DbPoolRef,
+    captcha_store: Arc<CaptchaStore>,
 }
 
 #[tokio::main]
@@ -44,11 +47,16 @@ async fn main() {
         .allow_methods(Any)
         .allow_headers(Any);
 
-    let state = AppState { db: db.clone() };
+    let captcha_store = Arc::new(CaptchaStore::new());
+    let state = AppState { 
+        db: db.clone(),
+        captcha_store: captcha_store.clone(),
+    };
 
     let app = Router::<AppState>::new()
         // Login
-        .route("/api/v1/backstage/login", get(handlers::login::get_captcha))
+        .route("/api/v1/backstage/login/captcha", get(handlers::login::get_captcha_with_id))
+        .route("/api/v1/backstage/login/captcha/code", get(handlers::login::get_captcha_code))
         .route("/api/v1/backstage/login", post(handlers::login::login))
         
         // Manager
@@ -76,7 +84,7 @@ async fn main() {
         .layer(cors)
         .with_state(state);
 
-    let addr = SocketAddr::from(([0, 0, 0, 0], 8841));
+    let addr = SocketAddr::from(([0, 0, 0, 0], 8833));
     let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
     
     axum::serve(listener, app).await.unwrap();

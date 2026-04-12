@@ -54,11 +54,24 @@ thiserror = "1"
 # Config
 config = "0.14"
 
-# SQLx - async SQL toolkit
+# SQLx
 sqlx = { version = "0.8", features = ["runtime-tokio-rustls", "postgres", "chrono", "uuid"] }
 
 # Async
 async-trait = "0.1"
+
+# Captcha
+captcha = "1"
+base64 = "0.21"
+rand = "0.8"
+png = "0.17"
+
+# Redis
+redis = { version = "0.24", features = ["tokio-comp", "connection-manager"] }
+
+# OpenAPI / Swagger
+utoipa = "4"
+utoipa-swagger-ui = "6"
 
 [profile.dev]
 opt-level = 0

@@ -60,7 +60,7 @@ docker-build:
 
 # Docker up
 docker-up:
-    docker compose up -d
+    docker compose up -d --force-recreate
 
 # Docker down
 docker-down:

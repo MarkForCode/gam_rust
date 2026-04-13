@@ -33,21 +33,23 @@ impl CaptchaStore {
             .map(|_| (rng.gen_range(0..10) + b'0') as char)
             .collect();
         
+        eprintln!("[DEBUG] generate() code: {}", code);
+        
         let id = Uuid::new_v4().to_string();
         let key = format!("captcha:{}", id);
         let redis = self.redis.clone();
         let code_clone = code.clone();
+        let key_clone = key.clone();
         
-        std::thread::spawn(move || {
-            if let Ok(mut con) = redis.get_connection() {
-                let _: redis::RedisResult<()> = redis::cmd("SET")
-                    .arg(&key)
-                    .arg(&code_clone)
-                    .arg("EX")
-                    .arg(CAPTCHA_TTL)
-                    .query(&mut con);
-            }
-        }).join().ok();
+        if let Ok(mut con) = redis.get_connection() {
+            let _: redis::RedisResult<()> = redis::cmd("SET")
+                .arg(&key_clone)
+                .arg(&code_clone)
+                .arg("EX")
+                .arg(CAPTCHA_TTL)
+                .query(&mut con);
+            eprintln!("[DEBUG] Saved to Redis: key={}, code={}", key_clone, code_clone);
+        }
         
         let base64 = generate_captcha_image(&code);
         
@@ -65,58 +67,52 @@ impl CaptchaStore {
         let redis = self.redis.clone();
         let code_clone = code.clone();
         
-        std::thread::spawn(move || {
-            if let Ok(mut con) = redis.get_connection() {
-                let _: redis::RedisResult<()> = redis::cmd("SET")
-                    .arg(&key)
-                    .arg(&code_clone)
-                    .arg("EX")
-                    .arg(CAPTCHA_TTL)
-                    .query(&mut con);
-            }
-        }).join().ok();
+        if let Ok(mut con) = redis.get_connection() {
+            let _: redis::RedisResult<()> = redis::cmd("SET")
+                .arg(&key)
+                .arg(&code_clone)
+                .arg("EX")
+                .arg(CAPTCHA_TTL)
+                .query(&mut con);
+        }
         
         (id, code)
     }
 
-    pub fn verify(&self, id: &str, code: &str) -> bool {
+pub fn verify(&self, id: &str, code: &str) -> bool {
         let key = format!("captcha:{}", id);
         let redis = self.redis.clone();
         
-        let result: std::result::Result<String, redis::RedisError> = std::thread::spawn(move || {
-            redis.get_connection()
-                .and_then(|mut con| {
-                    redis::cmd("GET").arg(&key).query::<String>(&mut con)
-                })
-        }).join().unwrap_or(Err(redis::RedisError::from((redis::ErrorKind::ResponseError, "join error"))));
-        
-        if let Ok(stored) = result {
-            stored.eq_ignore_ascii_case(code)
-        } else {
-            false
+        if let Ok(mut con) = redis.get_connection() {
+            if let Ok(stored) = redis::cmd("GET").arg(&key).query::<String>(&mut con) {
+                return stored.eq_ignore_ascii_case(code);
+            }
         }
+        
+        false
     }
-
+    
     pub fn get_code(&self, id: &str) -> Option<String> {
         let key = format!("captcha:{}", id);
         let redis = self.redis.clone();
         
-        let result: std::result::Result<String, redis::RedisError> = std::thread::spawn(move || {
-            redis.get_connection()
-                .and_then(|mut con| {
-                    redis::cmd("GET").arg(&key).query::<String>(&mut con)
-                })
-        }).join().unwrap_or(Err(redis::RedisError::from((redis::ErrorKind::ResponseError, "join error"))));
-        
-        result.ok()
+        if let Ok(mut con) = redis.get_connection() {
+            redis::cmd("GET").arg(&key).query::<String>(&mut con).ok()
+        } else {
+            None
+        }
     }
 }
 
 fn generate_captcha_image(code: &str) -> String {
+    eprintln!("[DEBUG] generate_captcha_image() received code: {}", code);
+    
     use captcha::{Captcha, Difficulty};
     use captcha::filters::{Noise, Wave};
 
     let chars: Vec<char> = code.chars().collect();
+    eprintln!("[DEBUG] chars to render: {:?}", chars);
+    
     let mut captcha = Captcha::new();
     captcha.add_chars(chars.len() as u32)
         .set_chars(&chars)
@@ -159,6 +155,8 @@ pub struct LoginRequest {
 pub struct LoginResponse {
     pub data: LoginData,
     pub status: String,
+    #[serde(rename = "type")]
+    pub login_type: String,
     #[serde(rename = "currentAuthority")]
     pub current_authority: String,
 }
@@ -221,28 +219,8 @@ pub async fn get_captcha_image(
 pub struct CaptchaIdQuery {
     pub id: Option<String>,
 }
+            
 
-pub async fn get_captcha_with_id(
-    State(state): State<AppState>,
-    Query(params): Query<CaptchaIdQuery>,
-) -> Result<axum::response::Json<serde_json::Value>, AppError> {
-    let (new_id, image) = if let Some(id) = params.id {
-        if let Some(code) = state.captcha_store.get_code(&id) {
-            let img = generate_captcha_image(&code);
-            let base64 = format!("data:image/png;base64,{}", img);
-            (id, base64)
-        } else {
-            state.captcha_store.generate()
-        }
-    } else {
-        state.captcha_store.generate()
-    };
-    
-    Ok(axum::response::Json(serde_json::json!({
-        "captchaId": new_id,
-        "captcha": image
-    })))
-}
 
 #[derive(Deserialize)]
 pub struct CaptchaQuery {
@@ -353,8 +331,8 @@ pub async fn login(
     let guild_id = Uuid::parse_str(&payload.guild_id)
         .map_err(|_| AppError::bad_request("Invalid guild_id format"))?;
 
-    let account = sqlx::query_as::<_, (Uuid, String, String)>(
-        "SELECT id, password, nickname FROM account WHERE guild_id = $1 AND username = $2 AND status = 'NORMAL'"
+    let account = sqlx::query_as::<_, (Uuid, String, String, Option<Uuid>)>(
+        "SELECT id, password, nickname, custom_role_id FROM account WHERE guild_id = $1 AND username = $2 AND status = 'NORMAL'"
     )
     .bind(&guild_id)
     .bind(&payload.username)
@@ -362,7 +340,9 @@ pub async fn login(
     .await?
     .ok_or_else(|| AppError::unauthorized("Invalid credentials"))?;
 
-    let password_valid = bcrypt::verify(&payload.password, &account.1)
+    let (account_id, password, nickname, custom_role_id) = account;
+
+    let password_valid = bcrypt::verify(&payload.password, &password)
         .map_err(|e| AppError::internal(format!("Password verification failed: {}", e)))?;
 
     if !password_valid {
@@ -373,8 +353,10 @@ pub async fn login(
         return Err(AppError::unauthorized("Invalid captcha"));
     }
 
-    let role_opt: Option<String> = sqlx::query_as::<_, (String,)>(
-        "SELECT gr.name FROM guild_roles gr 
+    let (role_opt, permissions, is_gm): (Option<String>, Vec<String>, bool) = sqlx::query_as::<_, (Option<String>, Vec<String>, bool)>(
+        "SELECT gr.name, COALESCE(gr.permissions, '{}'), 
+         a.id = (SELECT id FROM account WHERE guild_id = a.guild_id AND status = 'NORMAL' ORDER BY created_at ASC LIMIT 1)
+         FROM guild_roles gr 
          JOIN account a ON a.custom_role_id = gr.id 
          WHERE gr.guild_id = $1 AND a.id = $2"
     )
@@ -382,13 +364,23 @@ pub async fn login(
     .bind(&account.0)
     .fetch_optional(&*state.db)
     .await?
-    .map(|(r,)| r);
+    .map(|r| (r.0, r.1, r.2))
+    .unwrap_or((None, vec![], false));
 
     let token = gam_shared::jwt::create_token(
-        account.0.to_string(),
+        account_id.to_string(),
         guild_id.to_string(),
         role_opt.clone(),
-        vec![],
+        permissions,
+        Some(account_id.to_string()),
+        Some(payload.username.clone()),
+        Some(nickname),
+        None,
+        None,
+        None,
+        None,
+        custom_role_id.map(|id| id.to_string()),
+        Some(is_gm),
     ).map_err(|e| gam_shared::error::AppError::internal(format!("Failed to create token: {}", e)))?;
 
     let current_authority = role_opt.unwrap_or_else(|| "user".to_string());
@@ -398,6 +390,7 @@ pub async fn login(
             access_token: token,
         },
         status: "ok".to_string(),
+        login_type: "account".to_string(),
         current_authority,
     }))
 }

@@ -127,11 +127,22 @@ pub mod jwt {
     #[derive(Debug, Serialize, Deserialize, Clone)]
     pub struct Claims {
         pub sub: String,
+        pub exp: i64,
+        pub iat: i64,
         pub guild_id: String,
         pub role: Option<String>,
         pub permissions: Vec<String>,
-        pub exp: i64,
-        pub iat: i64,
+        pub id: Option<String>,
+        pub username: Option<String>,
+        pub nickname: Option<String>,
+        pub platform_id: Option<String>,
+        pub channel_id: Option<String>,
+        pub avatar: Option<String>,
+        pub email: Option<String>,
+        #[serde(rename = "customRoleId")]
+        pub custom_role_id: Option<String>,
+        #[serde(rename = "isGuildMaster")]
+        pub is_guild_master: Option<bool>,
     }
 
     pub fn create_token(
@@ -139,6 +150,15 @@ pub mod jwt {
         guild_id: String,
         role: Option<String>,
         permissions: Vec<String>,
+        id: Option<String>,
+        username: Option<String>,
+        nickname: Option<String>,
+        platform_id: Option<String>,
+        channel_id: Option<String>,
+        avatar: Option<String>,
+        email: Option<String>,
+        custom_role_id: Option<String>,
+        is_guild_master: Option<bool>,
     ) -> Result<String, jsonwebtoken::errors::Error> {
         let config = crate::config::get_config();
         let now = chrono::Utc::now();
@@ -151,6 +171,15 @@ pub mod jwt {
             permissions,
             exp: now.timestamp() + exp,
             iat: now.timestamp(),
+            id,
+            username,
+            nickname,
+            platform_id,
+            channel_id,
+            avatar,
+            email,
+            custom_role_id,
+            is_guild_master,
         };
 
         encode(

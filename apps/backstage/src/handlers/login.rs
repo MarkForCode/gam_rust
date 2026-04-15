@@ -105,7 +105,7 @@ fn generate_captcha_image(code: &str) -> String {
     }
     
     let char_width = width / 4;
-    for (i, ch) in code.chars().enumerate() {
+    for (i, _ch) in code.chars().enumerate() {
         let start_x = (i as u32) * char_width + 10;
         
         for dy in 0..20u32 {
@@ -224,6 +224,15 @@ pub async fn login(
         String::new(),
         Some(manager.3),
         permissions,
+        Some(manager.0.to_string()),
+        Some(manager.1.clone()),
+        Some(manager.2.clone()),
+        None,
+        None,
+        None,
+        None,
+        None,
+        Some(false),
     ).map_err(|e| AppError::internal(format!("Failed to create token: {}", e)))?;
 
     sqlx::query("UPDATE backstage_manager SET last_login_time = NOW() WHERE id = $1")

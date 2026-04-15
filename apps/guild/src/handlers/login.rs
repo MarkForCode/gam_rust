@@ -105,38 +105,44 @@ pub fn verify(&self, id: &str, code: &str) -> bool {
 }
 
 fn generate_captcha_image(code: &str) -> String {
-    eprintln!("[DEBUG] generate_captcha_image() received code: {}", code);
-    
-    use captcha::{Captcha, Difficulty};
-    use captcha::filters::{Noise, Wave};
+    use captcha_rs::CaptchaBuilder;
 
     let chars: Vec<char> = code.chars().collect();
-    eprintln!("[DEBUG] chars to render: {:?}", chars);
-    
-    let mut captcha = Captcha::new();
-    captcha.add_chars(chars.len() as u32)
-        .set_chars(&chars)
-        .apply_filter(Noise::new(0.4))
-        .apply_filter(Wave::new(2.0, 20.0).horizontal())
-        .view(220, 120);
+    let captcha = CaptchaBuilder::new()
+        .width(220)
+        .height(120)
+        .dark_mode(false)
+        .complexity(1)
+        .compression(30)
+        .chars(chars)
+        .drop_shadow(false)
+        .interference_lines(0)
+        .interference_ellipses(0)
+        .distortion(0)
+        .build();
 
-    let png_bytes = captcha.as_png().expect("PNG 產生失敗");
-    base64::encode(png_bytes)
+    captcha.to_base64()
 }
 
 fn generate_captcha_image_bytes(code: &str) -> Vec<u8> {
-    use captcha::{Captcha, Difficulty};
-    use captcha::filters::{Noise, Wave};
+    use captcha_rs::CaptchaBuilder;
 
     let chars: Vec<char> = code.chars().collect();
-    let mut captcha = Captcha::new();
-    captcha.add_chars(chars.len() as u32)
-        .set_chars(&chars)
-        .apply_filter(Noise::new(0.4))
-        .apply_filter(Wave::new(2.0, 20.0).horizontal())
-        .view(220, 120);
+    let captcha = CaptchaBuilder::new()
+        .width(220)
+        .height(120)
+        .dark_mode(false)
+        .complexity(1)
+        .compression(30)
+        .chars(chars)
+        .drop_shadow(false)
+        .interference_lines(0)
+        .interference_ellipses(0)
+        .distortion(0)
+        .build();
 
-    captcha.as_png().expect("PNG 產生失敗")
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.decode(captcha.to_base64()).unwrap_or_default()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
